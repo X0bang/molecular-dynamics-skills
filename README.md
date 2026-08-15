@@ -8,6 +8,7 @@
 |---|---|
 | [`md-structure-check`](md-structure-check/) | 跑 MD 之前对蛋白质结构做体检,按"MD 修得好 / 修不好"分级报告。零依赖,纯 python3 标准库。 |
 | [`cg-md`](cg-md/) | MARTINI 3 粗粒化自发组装 MD 的完整工作流 + 避坑 + 结果解读(含 CG 强度排序不可信、须与原子级 PMF 交叉检验)。附零依赖建库前体检脚本 `cg_preflight.py`。 |
+| [`md-movie`](md-movie/) | 把 MD 轨迹渲成能放的 MP4/GIF(无头 PyMOL,不用 GPU)。核心是那几个"画面看着正常其实是错的"静默坑,以及怎么跟人说清动画承担什么。附零依赖体检脚本 `movie_preflight.py`,量化判断一条轨迹够不够密。 |
 
 ## 安装
 
