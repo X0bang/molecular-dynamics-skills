@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""把 MD 轨迹做成动画之前的体检 — 零依赖,纯 python3 标准库。
+"""MD 轨迹制作动画前的检查。零依赖,仅使用 Python 3 标准库。
 
-在花几小时渲染之前,先回答四个问题:这条轨迹够不够密(连起来是运动还是幻灯片)、
-坐标是不是 unwrapped 且沿链有序、写得进 PDB 定宽字段、原子类型在帧之间变不变。
-这四条里任何一条不过,渲出来的片子要么不能看,要么**画面是错的但不报错**。
+在渲染之前检查四项内容:取样密度是否足够、坐标是否 unwrapped 且沿链有序、
+坐标能否写入 PDB 定宽字段、原子类型在帧间是否变化。
+任何一项不满足,渲染结果都可能无法使用,或内容错误而不产生报错。
 
 用法:
     movie_preflight.py traj.lammpstrj              # LAMMPS dump
     movie_preflight.py traj.xyz --ring             # xyz,闭环
     movie_preflight.py traj.lammpstrj --fps 25 --frames 80
 
-退出码:0 = 可以直接渲;1 = 有 FATAL(渲了也是错的或没法看);2 = 只有 WARN。
+退出码:0 = 可以渲染;1 = 有 FATAL(渲染结果错误或无法使用);2 = 只有 WARN。
 """
 import argparse
 import math
@@ -49,12 +49,12 @@ class Report:
         n_w = sum(1 for lv, _, _ in self.items if lv == WARN)
         print()
         if n_f:
-            print(f"{n_f} FATAL, {n_w} WARN — 先修 FATAL,渲了也是白渲")
+            print(f"{n_f} FATAL, {n_w} WARN:请先修复 FATAL")
             return 1
         if n_w:
-            print(f"0 FATAL, {n_w} WARN — 可以渲,但先看清楚上面那几条")
+            print(f"0 FATAL, {n_w} WARN:可以渲染,请先确认上述 WARN 项")
             return 2
-        print("全部通过,可以渲")
+        print("全部通过,可以渲染")
         return 0
 
 
@@ -201,24 +201,24 @@ def check_sampling(rep, n_frames, stride, fps, r_adj):
     rep.add(INFO, f"{n_frames} 帧,取样间隔 {stride} 步 → {fps} fps 下 {secs:.1f} 秒")
 
     if n_frames < 2:
-        rep.add(FATAL, "少于 2 帧,做不了动画")
+        rep.add(FATAL, "少于 2 帧,无法制作动画")
         return
     if r_adj is None:
         return
 
     detail = (f"相邻帧内部距离图的相关系数 r = {r_adj:.3f}\n"
-              f"(1.0 = 构象没变;0 = 完全重排。对平移和转动免疫)")
+              f"(1.0 = 构象未变;0 = 完全重排。不受平移和转动影响)")
     if r_adj >= R_SMOOTH:
-        rep.add(INFO, f"取样够密,画面连续 (r = {r_adj:.3f})", detail)
+        rep.add(INFO, f"取样密度足够,画面连续 (r = {r_adj:.3f})", detail)
     elif r_adj >= R_CHOPPY:
-        rep.add(INFO, f"画面略跳但可看 (r = {r_adj:.3f}),想更顺就把 dump 加密一倍", detail)
+        rep.add(INFO, f"画面略有跳动,可以使用 (r = {r_adj:.3f});如需更平滑,将 dump 加密一倍", detail)
     elif r_adj >= R_SLIDESHOW:
-        rep.add(WARN, f"画面明显跳跃 (r = {r_adj:.3f}) — 取样偏稀", detail)
+        rep.add(WARN, f"画面明显跳跃 (r = {r_adj:.3f}),取样偏稀", detail)
     else:
         rep.add(FATAL,
-                f"相邻帧已经去相关 (r = {r_adj:.3f}),连起来是幻灯片不是动画",
-                detail + "\n把这些帧连起来播放,观众看到的是一批互不相干的构型在闪。\n"
-                         "做动画要专门跑一段 dump 更密的短轨迹,别在这条上硬凑。")
+                f"相邻帧已去相关 (r = {r_adj:.3f}),不适合制作动画",
+                detail + "\n连续播放时只呈现互不相关的构型。\n"
+                         "应专门运行一段 dump 更密的短轨迹用于动画。")
 
 
 def check_bonds(rep, frames, ring):
@@ -231,11 +231,11 @@ def check_bonds(rep, frames, ring):
     if worst > MAX_BOND:
         rep.add(FATAL,
                 f"最大键长 {worst:.2f}(第 {worst_k} 帧),超过 {MAX_BOND}",
-                "只有两种可能,而且都不会报错:\n"
-                "  1. 坐标是折回盒子的(wrapped)。LAMMPS 要 dump `xu yu zu`,不是 `x y z`。\n"
-                "  2. 原子序不是沿链序。渲染要按沿链顺序连键,顺序错了画面上会出现\n"
-                "     横穿整个结构的假键,而拓扑看起来完全是另一个东西。\n"
-                "  dump 时加 `dump_modify <name> sort id` 并确认 atom id 就是沿链序。")
+                "可能原因有两种,均不产生报错:\n"
+                "  1. 坐标折回盒子(wrapped)。LAMMPS 应 dump `xu yu zu`,而非 `x y z`。\n"
+                "  2. 原子序不是沿链序。渲染按沿链顺序连键,顺序错误时画面上会出现\n"
+                "     横穿整个结构的假键,拓扑显示错误。\n"
+                "  dump 时添加 `dump_modify <name> sort id`,并确认 atom id 为沿链序。")
     else:
         rep.add(INFO, f"键长上限 {worst:.2f} < {MAX_BOND},沿链有序且坐标未折叠 "
                       f"(R_g = {rg:.1f})")
@@ -244,11 +244,11 @@ def check_bonds(rep, frames, ring):
 def check_pdb_field(rep, frames):
     ext = max(max(abs(c) for c in a[2:5]) for _, atoms in frames for a in atoms)
     if ext >= PDB_COORD_LIMIT:
-        rep.add(FATAL, f"坐标绝对值到 {ext:.0f},写不进 PDB 的定宽 %8.3f 字段",
-                "渲染前先按首帧质心居中(整条轨迹减同一个偏移,别逐帧居中 —— \n"
-                "逐帧居中会把整体平移消掉,链看起来像被钉在原地)。")
+        rep.add(FATAL, f"坐标绝对值达到 {ext:.0f},无法写入 PDB 的定宽 %8.3f 字段",
+                "渲染前按首帧质心居中(整条轨迹减去同一偏移,不可逐帧居中;\n"
+                "逐帧居中会消除整体平移,使链看似固定在原地)。")
     else:
-        rep.add(INFO, f"坐标绝对值上限 {ext:.1f},PDB 定宽字段放得下")
+        rep.add(INFO, f"坐标绝对值上限 {ext:.1f},可写入 PDB 定宽字段")
 
 
 def check_type_constancy(rep, frames):
@@ -257,13 +257,13 @@ def check_type_constancy(rep, frames):
     if len(sigs) > 1:
         types = sorted({t for s in sigs for t in s})
         rep.add(WARN,
-                f"原子类型逐帧在变(出现过 {len(sigs)} 种排布,类型 {types})",
-                "写多状态 PDB 时**不要**把类型编进 element 列。各 MODEL 的原子组成一旦\n"
-                "不一致,PyMOL 会把对象当 discrete 载入,原子数变成各状态的并集\n"
-                "(实测 601 帧 26 次类型变动 → 载进来 1050 个原子而不是 1000)。\n"
-                "做法:element 列全写同一个符号,颜色逐帧发 cmd.color 现改。")
+                f"原子类型逐帧变化(共 {len(sigs)} 种排布,类型 {types})",
+                "写多状态 PDB 时不要将类型写入 element 列。若各 MODEL 的原子组成\n"
+                "不一致,PyMOL 会按 discrete 载入对象,原子数变为各状态的并集\n"
+                "(实测 601 帧 26 次类型变动,载入 1050 个原子而非 1000)。\n"
+                "处理方法:element 列全部写同一符号,颜色逐帧用 cmd.color 修改。")
     else:
-        rep.add(INFO, "原子类型全程不变,多状态 PDB 可以直接按类型上色")
+        rep.add(INFO, "原子类型全程不变,多状态 PDB 可直接按类型着色")
 
 
 def check_cost(rep, n_frames, n_atoms, fps):
@@ -281,16 +281,16 @@ def check_cost(rep, n_frames, n_atoms, fps):
 
 def main(argv):
     ap = argparse.ArgumentParser(
-        description="MD 轨迹的动画可行性体检(零依赖)",
+        description="MD 轨迹的动画可行性检查(零依赖)",
         formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     ap.add_argument("traj", help="LAMMPS dump(.lammpstrj)或 .xyz")
     ap.add_argument("--ring", action="store_true", help="闭合环(首尾成键)")
     ap.add_argument("--frames", type=int, default=60,
-                    help="读前多少帧做检查(默认 60,够判断了)")
+                    help="用于检查的起始帧数(默认 60)")
     ap.add_argument("--fps", type=int, default=25, help="预期播放帧率(默认 25)")
     ap.add_argument("--pairs", type=int, default=240,
-                    help="去相关检查用多少个 bead 对(默认 240)")
-    ap.add_argument("--quiet", action="store_true", help="只报 FATAL 和 WARN")
+                    help="去相关检查使用的 bead 对数量(默认 240)")
+    ap.add_argument("--quiet", action="store_true", help="只报告 FATAL 和 WARN")
     a = ap.parse_args(argv[1:])
 
     if not os.path.exists(a.traj):
@@ -308,7 +308,7 @@ def main(argv):
         frames = read_lammps(a.traj, a.frames)
 
     if not frames:
-        print(f"没能从 {a.traj} 读出任何一帧", file=sys.stderr)
+        print(f"未能从 {a.traj} 读取任何帧", file=sys.stderr)
         return 1
 
     n_atoms = len(frames[0][1])

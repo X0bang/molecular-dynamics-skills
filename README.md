@@ -1,50 +1,60 @@
-# claude-MD-skills
+# molecular-dynamics-skills
 
-分子动力学(MD)工作流用的 Claude Code skills。
+**English** | [简体中文](README.zh-CN.md)
 
-## 已有 skills
+A collection of Claude Code skills for molecular dynamics (MD) workflows.
 
-| Skill | 作用 |
+The skill documents (`SKILL.md`) and script output are in Chinese.
+
+## Skills
+
+| Skill | Description |
 |---|---|
-| [`md-structure-check`](md-structure-check/) | 跑 MD 之前对蛋白质结构做体检,按"MD 修得好 / 修不好"分级报告。零依赖,纯 python3 标准库。 |
-| [`cg-md`](cg-md/) | MARTINI 3 粗粒化自发组装 MD 的完整工作流 + 避坑 + 结果解读(含 CG 强度排序不可信、须与原子级 PMF 交叉检验)。附零依赖建库前体检脚本 `cg_preflight.py`。 |
-| [`md-movie`](md-movie/) | 把 MD 轨迹渲成能放的 MP4/GIF(无头 PyMOL,不用 GPU)。核心是那几个"画面看着正常其实是错的"静默坑,以及怎么跟人说清动画承担什么。附零依赖体检脚本 `movie_preflight.py`,量化判断一条轨迹够不够密。 |
+| [`md-structure-check`](md-structure-check/) | Validates protein structures before MD setup and classifies each problem by whether it can be corrected during simulation. |
+| [`cg-md`](cg-md/) | Workflow for MARTINI 3 coarse-grained self-assembly simulations, covering common errors and the interpretation of results. CG rankings of assembly strength are unreliable and require cross-validation against atomistic PMFs. Includes the pre-build check `cg_preflight.py`. |
+| [`md-movie`](md-movie/) | Renders MD trajectories to MP4 or GIF with headless PyMOL; no GPU is required. Documents rendering errors that produce no warning, and the limits of what an animation can support as evidence. Includes `movie_preflight.py`, which tests whether a trajectory is sampled densely enough for animation. |
 
-## 安装
+All bundled scripts use only the Python 3 standard library.
 
-Claude Code 从 `~/.claude/skills/<名字>/SKILL.md` 读取个人 skill,并且**支持符号链接**。
-所以把仓库克隆到任意位置,再把需要的 skill 链进去即可:
+## Installation
+
+Claude Code loads personal skills from `~/.claude/skills/<name>/SKILL.md` and follows symbolic links. Clone the repository to any location and link the required skills:
 
 ```bash
-git clone git@github.com:X0bang/claude-MD-skills.git ~/claude-MD-skills
+git clone git@github.com:X0bang/molecular-dynamics-skills.git ~/molecular-dynamics-skills
 mkdir -p ~/.claude/skills
-ln -s ~/claude-MD-skills/md-structure-check ~/.claude/skills/md-structure-check
+ln -s ~/molecular-dynamics-skills/md-structure-check ~/.claude/skills/md-structure-check
 ```
 
-之后在任意项目里输入 `/md-structure-check` 调用,或者直接描述需求让 Claude 自动识别。
+A linked skill can be invoked by name in any project, for example `/md-structure-check`. Claude also selects it automatically when a request matches its description.
 
-更新所有机器:
+To update an installation:
 
 ```bash
-cd ~/claude-MD-skills && git pull
+cd ~/molecular-dynamics-skills && git pull
 ```
 
-> ⚠️ 如果 `~/.claude/skills/` 这个目录在 Claude Code 启动时还不存在,新建之后需要**重启 Claude Code**
-> 才能被识别。目录已存在的话,增删 skill 会实时生效。
+> **Note:** If `~/.claude/skills/` did not exist when Claude Code was started, restart Claude Code after creating it. Once the directory exists, added or removed skills are detected without a restart.
 
-## 脚本也可以单独用
+## Command-line use
 
-不装 skill 也能当普通命令行工具跑:
+The scripts can be run without installing the skills:
 
 ```bash
-python3 ~/claude-MD-skills/md-structure-check/check_structure.py protein.pdb --membrane
+python3 ~/molecular-dynamics-skills/md-structure-check/check_structure.py protein.pdb --membrane
 ```
 
-退出码:`0` 无阻塞问题 / `1` 有 A 级问题 / `2` 有 C 级问题 / `3` 两者都有 —— 可用于自动化流水线。
+`check_structure.py` returns the following exit codes, which can be used in automated pipelines:
 
-## 设计原则
+| Code | Meaning |
+|---|---|
+| `0` | No blocking problems |
+| `1` | Tier A problems |
+| `2` | Tier C problems |
+| `3` | Tier A and tier C problems |
 
-**零依赖。** 集群、登录节点、别人的机器上未必有 numpy 或 conda 环境。所有脚本只用 python3 标准库。
+## Design principles
 
-**分级而非罗列。** 结构检查工具的常见毛病是把几十条问题平铺出来,让人分不清哪条要命。
-这里强制区分"跑 MD 能自愈的"和"永远修不好的" —— 后者才是必须立刻处理的。
+**No external dependencies.** numpy and conda environments are not always available on clusters, login nodes or shared machines. All scripts therefore rely on the Python 3 standard library alone.
+
+**Classification by severity.** Structure validation tools often report all problems in a single list, which obscures the critical ones. The scripts in this repository separate problems that MD can resolve from those it cannot. The latter must be corrected before simulation.

@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-MD 建模前结构体检 / Pre-MD structure sanity check
+MD 建模前结构检查 / Pre-MD structure sanity check
 
 零依赖(纯标准库),任何有 python3 的机器都能跑。
 Zero dependencies (stdlib only) — runs anywhere python3 exists.
 
 分级原则 / Tier principle:
-  A 级 = 跑 MD 永远修不好的错误(手性、顺式肽键、缺原子、穿环)
-         必须在建模前修掉,否则错误会一路带进所有下游结果。
-  B 级 = 能量极小化能修好的问题(键长、重叠、断链)
-         会让建库工具报出天文数字的单点能量,但不影响最终结果。
-  C 级 = 文件格式问题,会让上传/解析直接失败。
+  A 级 = MD 无法修复的错误(手性、顺式肽键、缺原子、穿环)
+         必须在建模前修复,否则错误会进入所有下游结果。
+  B 级 = 能量极小化可修复的问题(键长、重叠、断链)
+         会使建库工具报告极高的单点能量,但不影响最终结果。
+  C 级 = 文件格式问题,会导致上传/解析失败。
   D 级 = 膜蛋白专属(拓扑朝向、疏水失配、positive-inside)。
-  E 级 = 多体系横向一致性 —— 单看每个都正常、放一起才发现不对的那类问题。
+  E 级 = 多体系横向一致性:单个体系均正常,对比时才能发现的问题。
 
 用法 / Usage:
   check_structure.py <file.pdb> [more.pdb ...]
@@ -523,15 +523,15 @@ def check_chirality(st, rep):
 
     if d_ca:
         rep.add("A", "FAIL", "手性错误:%d 个 D 型氨基酸 (CA 中心)" % len(d_ca),
-                "位置: %s\n    自然界蛋白质只有 L 型。补氢时会把氢放进已被占据的位置,\n"
-                "    导致单点能量爆到千万级。跑 MD 改不了手性(要断键重接),必须建模前修。"
+                "位置: %s\n    天然蛋白质由 L 型氨基酸构成。补氢时氢原子会落在已被占据的位置,\n"
+                "    使单点能量达到千万级。MD 无法改变手性(需断键重接),必须在建模前修复。"
                 % ", ".join(d_ca))
     else:
         rep.add("A", "PASS", "手性 (CA):全部 L 型")
 
     if d_cb:
         rep.add("A", "FAIL", "手性错误:%d 个 Ile/Thr 第二手性中心 (CB)" % len(d_cb),
-                "位置: %s\n    Ile 和 Thr 的 CB 也是手性中心,同样 MD 修不好。" % ", ".join(d_cb))
+                "位置: %s\n    Ile 和 Thr 的 CB 也是手性中心,同样无法由 MD 修复。" % ", ".join(d_cb))
     elif any(std(r["name"]) in ("ILE", "THR") for r in st.residues.values()):
         rep.add("A", "PASS", "手性 (Ile/Thr 的 CB):全部正确")
 
@@ -554,8 +554,8 @@ def check_cis_peptide(st, rep):
                 (cis_pro if std(r1["name"]) == "PRO" else cis).append(tag)
     if cis:
         rep.add("A", "FAIL", "顺式肽键(非脯氨酸)%d 处" % len(cis),
-                "位置: %s\n    正常肽键是反式(ω≈180°)。非 Pro 的顺式极罕见,基本是建模错误。\n"
-                "    MD 翻转肽键的能垒极高,常规模拟时间内翻不过来。" % ", ".join(cis))
+                "位置: %s\n    正常肽键是反式(ω≈180°)。非 Pro 的顺式极罕见,多为建模错误。\n"
+                "    肽键翻转的能垒极高,常规模拟时间内无法完成。" % ", ".join(cis))
     if cis_pro:
         rep.add("A", "WARN", "顺式脯氨酸 %d 处" % len(cis_pro),
                 "位置: %s\n    Pro 的顺式肽键天然存在(约 5%%),如果是实验结构则正常;\n"
@@ -586,15 +586,15 @@ def check_missing_atoms(st, rep):
     if missing_bb:
         rep.add("A", "FAIL", "缺失**主链**重原子:%d 个残基" % len(missing_bb),
                 "\n    ".join(missing_bb[:15]) + ("\n    ..." if len(missing_bb) > 15 else "") +
-                "\n    主链缺原子必须先修。补出来的羰基 O 方向由 φ/ψ 决定,可能完全错;\n"
-                "    缺 N/CA/C 则会被当成断链,建库时各自加端基。")
+                "\n    主链缺原子必须先修复。补全的羰基 O 方向由 φ/ψ 决定,可能完全错误;\n"
+                "    缺 N/CA/C 会被视为断链,建库时各段分别加端基。")
     if missing:
         # 侧链缺原子降为提示:晶体结构里表面残基侧链无电子密度很常见,
         # 所有建库工具都会按 rotamer 库补回来,通常没问题 —— 但值得知道补了哪些。
         rep.add("A", "WARN", "缺失侧链重原子:%d 个残基(建库工具会自动补)" % len(missing),
                 "\n    ".join(missing[:15]) + ("\n    ..." if len(missing) > 15 else "") +
-                "\n    多为晶体结构中无电子密度的柔性侧链。补出来的构象由工具的 rotamer 库决定,\n"
-                "    若这些残基位于你关心的界面/结合位点,建议人工确认。")
+                "\n    多为晶体结构中无电子密度的柔性侧链。补全的构象由工具的 rotamer 库决定,\n"
+                "    若这些残基位于所关注的界面/结合位点,建议人工确认。")
     if not missing and not missing_bb:
         rep.add("A", "PASS", "重原子完整")
     if unknown:
@@ -618,7 +618,7 @@ def check_planarity(st, rep):
                 bad.append("%s%d%s (偏离 %.2f Å)" % (ch.strip() or "-", rs, rn, d))
     if bad:
         rep.add("A", "FAIL", "芳香环不平面:%d 处" % len(bad),
-                ", ".join(bad) + "\n    芳香环必须共平面(RMSD < 0.1 Å)。翘曲说明建模时几何没约束好。")
+                ", ".join(bad) + "\n    芳香环必须共平面(RMSD < 0.1 Å)。翘曲表明建模时几何约束不足。")
     else:
         rep.add("A", "PASS", "芳香环平面性正常")
 
@@ -668,7 +668,7 @@ def check_ring_piercing(st, rep):
     if hits:
         rep.add("A", "FAIL", "穿环 %d 处" % len(hits),
                 "\n    ".join(sorted(set(hits))[:10]) +
-                "\n    化学键穿过了环的内部,拓扑上无法解开。极小化只会把这个结锁得更死。")
+                "\n    化学键穿过环的内部,属拓扑互锁,极小化无法解开,必须重建。")
     else:
         rep.add("A", "PASS", "无穿环")
 
@@ -691,10 +691,10 @@ def check_disulfide(st, rep):
                                                    sgs[j][0][0].strip() or "-", sgs[j][0][1], d))
     if close:
         rep.add("A", "PASS", "检出二硫键 %d 对" % len(close), ", ".join(close) +
-                "\n    建库时必须显式声明,否则会被当成两个自由巯基。")
+                "\n    建库时必须显式声明,否则会被视为两个自由巯基。")
     if odd:
-        rep.add("A", "WARN", "Cys 距离暧昧 %d 对" % len(odd),
-                ", ".join(odd) + "\n    在 2.5–3.2 Å 之间,既不像成键也不像分开,需人工判断。")
+        rep.add("A", "WARN", "Cys 距离不明确 %d 对" % len(odd),
+                ", ".join(odd) + "\n    在 2.5–3.2 Å 之间,无法确定是否成键,需人工判断。")
 
 
 # ── B 级 ─────────────────────────────────────────────────────────────────────
@@ -756,7 +756,7 @@ def check_bond_lengths(st, rep):
         bad.sort(reverse=True)
         rep.add("B", "FAIL", "键长异常 %d 处" % len(bad),
                 "\n    ".join(t for _, t in bad[:12]) + ("\n    ..." if len(bad) > 12 else "") +
-                "\n    能量极小化会修好这些,不影响最终结果 —— 但建库时单点能量会很高,属正常。")
+                "\n    能量极小化可修复上述问题,不影响最终结果。建库时单点能量偏高属正常现象。")
     else:
         rep.add("B", "PASS", "键长正常")
 
@@ -817,7 +817,7 @@ def check_clashes(st, rep):
         hits.sort()
         rep.add("B", "FAIL", "原子重叠 %d 对 (< 2.2 Å 且非成键)" % len(hits),
                 "\n    ".join(t for _, t in hits[:12]) + ("\n    ..." if len(hits) > 12 else "") +
-                "\n    极小化通常能推开。若最短距离 < 1.0 Å,建库工具的单点能量会爆到千万级。")
+                "\n    极小化通常可以消除。若最短距离 < 1.0 Å,建库工具的单点能量会达到千万级。")
     else:
         rep.add("B", "PASS", "无原子重叠")
 
@@ -837,12 +837,12 @@ def check_chain_breaks(st, rep):
                 jumps.append("%s %d -> %d" % (ch.strip() or "-", rs0, rs1))
     if breaks:
         rep.add("B", "FAIL", "主链断裂 %d 处" % len(breaks), ", ".join(breaks) +
-                "\n    CA-CA 正常 3.8 Å。断裂说明中间缺残基,建库时会被当成两条独立链(各自加端基)。")
+                "\n    CA-CA 正常 3.8 Å。断裂表明中间缺残基,建库时会被视为两条独立链(分别加端基)。")
     else:
         rep.add("B", "PASS", "主链连续")
     if jumps:
         rep.add("C", "WARN", "残基编号不连续 %d 处" % len(jumps), ", ".join(jumps[:10]) +
-                "\n    若结构上是连续的,只是编号跳号,通常无害;但要确认不是真的缺残基。")
+                "\n    若结构连续、仅编号跳号,通常无影响;须确认并非实际缺失残基。")
 
 
 def check_ramachandran(st, rep):
@@ -868,7 +868,7 @@ def check_ramachandran(st, rep):
     if out:
         rep.add("B", "WARN", "主链二面角离群 %d 个" % len(out),
                 ", ".join(out[:10]) + ("..." if len(out) > 10 else "") +
-                "\n    落在 Ramachandran 禁区。平衡阶段通常会自己走回来,但数量多说明建模质量差。")
+                "\n    落在 Ramachandran 禁区。平衡阶段通常会自行恢复,但数量较多表明建模质量较差。")
     else:
         rep.add("B", "PASS", "主链二面角正常")
 
@@ -879,12 +879,12 @@ def check_integrity(st, rep):
     """解析完整性 —— 对 pdb 和 gro 都要跑。这是防"静默丢结构"的最后一道闸。"""
     if st.gro_split:
         rep.add("C", "WARN", "GRO 文件无链信息,已按 CA-CA 间距自动切分为 %d 条链" % st.gro_split,
-                "若实际不是这么多条链(例如中间真的缺了残基),请改用带链信息的 PDB 复核。")
+                "若与实际链数不符(例如中间确有残基缺失),请改用带链信息的 PDB 复核。")
     if st.lost_atoms:
         rep.add("C", "FAIL", "有 %d 个原子在分组时被覆盖丢失" % st.lost_atoms,
-                "说明多条链共用同一个链标识、且残基编号重复,后写入的把先写入的盖掉了。\n"
+                "说明多条链共用同一个链标识、且残基编号重复,后写入的原子覆盖了先写入的原子。\n"
                 "    PDB 请补 chain ID 或 segid;GRO 本身不带链信息,若自动切分失败请先拆成单链。\n"
-                "    ⚠️ 不修的话,后面所有检查都只作用在最后一条链上,其余链等于没检查。")
+                "    若不修复,后续检查仅作用于最后一条链,其余链未被检查。")
 
 
 def check_format(st, rep):
@@ -899,47 +899,47 @@ def check_format(st, rep):
                 if l.startswith(("ATOM", "HETATM")) and len(l) < 78]
 
     # 已组装的 MD 体系(蛋白 + 膜 + 水 + 离子)不会再拿去上传建库,MD 引擎读的是
-    # 拓扑文件而不是 PDB 的第 22 列。对这类文件把缺 chain ID 报成阻塞性问题是狼来了。
+    # 拓扑文件而不是 PDB 的第 22 列。对这类文件把缺 chain ID 报成阻塞性问题属于误报。
     assembled = st.nonprotein > sum(len(r["atoms"]) for r in st.residues.values())
     if no_chain:
         segids = sorted(set(a.segid for a in no_chain if a.segid))
         if assembled:
             rep.add("C", "WARN", "第 22 列 chain ID 为空 (%d 个原子)" % len(no_chain),
-                    "本文件已是组装好的体系(含膜/水/离子),靠 segid %s 区分组分。\n"
-                    "    MD 引擎读拓扑文件,不看第 22 列,所以**不影响运行**。\n"
-                    "    只有当你要把它再传给建库服务器时才需要补 chain ID。" % segids)
+                    "本文件为已组装体系(含膜/水/离子),以 segid %s 区分组分。\n"
+                    "    MD 引擎读取拓扑文件,不使用第 22 列,因此不影响运行。\n"
+                    "    仅在需要重新上传至建库服务器时才须补充 chain ID。" % segids)
         else:
             rep.add("C", "FAIL", "第 22 列 chain ID 为空 (%d 个原子)" % len(no_chain),
-                    ("该文件是 CHARMM 风格:靠 73-76 列的 segid %s 标识链,但标准 PDB 解析器读第 22 列。\n"
-                     "    CHARMM-GUI 等工具会直接报 'expected chain ID at column 22' 拒绝上传。\n"
-                     "    修法:给每条链的第 22 列填一个字母。" % (segids or "(无)")))
+                    ("该文件为 CHARMM 风格:以 73-76 列的 segid %s 标识链,而标准 PDB 解析器读第 22 列。\n"
+                     "    CHARMM-GUI 等工具会报 'expected chain ID at column 22' 拒绝上传。\n"
+                     "    修复方法:在每条链的第 22 列填入一个字母。" % (segids or "(无)")))
     else:
         rep.add("C", "PASS", "chain ID 完整")
 
     if st.resseq_overflow:
         rep.add("C", "PASS", "残基号溢出到第 27 列 (%d 个原子),已按 5 位数解析"
                 % st.resseq_overflow,
-                "PDB 的残基号只有 4 列(23-26),超过 9999 就会挤进插入码列。\n"
-                "    大体系(几万个水分子)必然如此,不是错误,GROMACS/CHARMM 用的 .gro/.psf 无此限制。")
+                "PDB 的残基号只有 4 列(23-26),超过 9999 时会占用插入码列。\n"
+                "    大体系(数万个水分子)必然出现,不属于错误,GROMACS/CHARMM 用的 .gro/.psf 无此限制。")
 
     if no_elem:
         rep.add("C", "WARN", "第 77-78 列元素符号缺失 (%d 个原子)" % len(no_elem),
-                "多数工具能从原子名推断,但不是标准 PDB。建议补上。")
+                "多数工具可由原子名推断,但不符合 PDB 标准,建议补充。")
     if short:
         rep.add("C", "WARN", "%d 行短于 78 字符" % len(short),
-                "行 %s ... —— 说明缺 segid/元素列。" % ", ".join(str(i) for i, _ in short[:5]))
+                "行 %s ...,表明缺少 segid/元素列。" % ", ".join(str(i) for i, _ in short[:5]))
     if altloc:
         # 分组时已经按残基选定了单一构象,所以这不再是阻塞性问题(否则几乎每个
         # 高分辨晶体结构都会被拦下),降为提示。
         rep.add("C", "WARN", "存在 altLoc 多重占位 (%d 个原子)" % len(altloc),
-                "构象 %s。已自动只保留一套(优先主构象),请确认选的是你要的那一套。"
+                "构象 %s。已自动保留其中一套(优先主构象),请确认该选择符合预期。"
                 % ", ".join(sorted(set(a.altloc for a in altloc))))
     if occ:
         rep.add("C", "WARN", "occupancy != 1 的原子 %d 个" % len(occ),
                 "部分占位原子,通常来自晶体结构的无序区域,需要确认取舍。")
     if icodes:
         rep.add("C", "WARN", "存在插入码 (%d 个原子)" % len(icodes),
-                "插入码 %s。部分工具处理不好,建议重新编号。"
+                "插入码 %s。部分工具不能正确处理,建议重新编号。"
                 % ", ".join(sorted(set(a.icode for a in icodes))))
 
     # 同一残基里出现同名原子两次
@@ -960,19 +960,19 @@ def check_format(st, rep):
                 "若要检查其他模型,请先拆分文件。")
     if st.bad_coord_lines:
         rep.add("C", "FAIL", "坐标列无法解析的行 %d 行" % len(st.bad_coord_lines),
-                "行 %s。多为坐标溢出(如 -1234.567 占满 9 列)或行被截断,这些原子已被丢弃。"
+                "行 %s。多为坐标溢出(如 -1234.567 占 9 列)或行被截断,这些原子已被丢弃。"
                 % ", ".join(str(i) for i in st.bad_coord_lines[:8]))
     if st.dropped_altloc:
         rep.add("C", "WARN", "已丢弃次要构象原子 %d 个" % st.dropped_altloc,
-                "只保留了主构象(altLoc 为空或 A)。请确认这是你想要的那一个。")
+                "仅保留主构象(altLoc 为空或 A),请确认符合预期。")
 
     has_end = any(l.startswith("END") for _, l in st.raw_lines)
     if not has_end:
-        rep.add("C", "WARN", "缺 END 记录", "多数解析器容忍,但不规范。")
+        rep.add("C", "WARN", "缺 END 记录", "多数解析器可以接受,但不符合规范。")
 
     if st.has_hydrogen:
         rep.add("C", "PASS", "文件含氢原子",
-                "建库工具通常会删掉重建。若想保留,记得勾 'preserve hydrogen coordinates'。")
+                "建库工具通常会删除并重建氢原子。如需保留,请勾选 'preserve hydrogen coordinates'。")
 
 
 # ── D 级:膜蛋白 ──────────────────────────────────────────────────────────────
@@ -993,7 +993,7 @@ def check_membrane(st, rep, axis_idx, memb_half=20.0):
         v, c = principal_axis(cas)
         tilt = math.degrees(math.acos(min(1.0, abs(v[axis_idx]))))
         rep.add("D", "PASS", "%s 主轴与膜法向(%s)夹角 = %.1f°" % (tag, ax_name, tilt),
-                "跨膜螺旋的天然倾角通常 10-30°。0° 说明是人为摆正的理想起点(平衡后会自己倾斜)。")
+                "跨膜螺旋的天然倾角通常 10-30°。0° 表明起始结构经人为摆正(平衡后会自行倾斜)。")
 
         # D2 拓扑朝向
         zN, zC = cas[0][axis_idx], cas[-1][axis_idx]
@@ -1016,7 +1016,7 @@ def check_membrane(st, rep, axis_idx, memb_half=20.0):
                     % (2*memb_half, need))
             if best < 1.0:
                 rep.add("D", "WARN", "%s 疏水性偏低 (最佳窗口 KD=%.2f)" % (tag, best),
-                        "典型跨膜段 KD 均值 > 1.6。偏低说明这一段未必能稳定跨膜。")
+                        "典型跨膜段 KD 均值 > 1.6。偏低表明该段未必能稳定跨膜。")
 
         # D4 positive-inside:K/R 应集中在同一侧(胞质侧)
         pos = [(cas[i][axis_idx], names[i]) for i in range(len(names))
@@ -1027,7 +1027,7 @@ def check_membrane(st, rep, axis_idx, memb_half=20.0):
             lo = len(pos) - up
             rep.add("D", "PASS", "%s 碱性残基 (Lys/Arg) 分布:%s 正向 %d 个,负向 %d 个"
                     % (tag, ax_name, up, lo),
-                    "positive-inside 规则:K/R 应富集在胞质侧。确认这一侧放的是含 PS/PE 的内叶。")
+                    "positive-inside 规则:K/R 应富集在胞质侧。请确认该侧为含 PS/PE 的内叶。")
 
         # D5 芳香带:Trp/Tyr 天然富集在界面区
         aro = [(cas[i][axis_idx], names[i]) for i in range(len(names)) if names[i] in ("TRP", "TYR")]
@@ -1036,7 +1036,7 @@ def check_membrane(st, rep, axis_idx, memb_half=20.0):
             at_if = sum(1 for z, _ in aro if abs(z - mid) > memb_half * 0.6)
             rep.add("D", "PASS", "%s 芳香残基 (Trp/Tyr) %d 个,其中 %d 个位于界面区"
                     % (tag, len(aro), at_if),
-                    "天然跨膜蛋白的 Trp/Tyr 富集在膜-水界面。全在膜心说明取向可能不对。")
+                    "天然跨膜蛋白的 Trp/Tyr 富集在膜-水界面。若全部位于膜中心,取向可能有误。")
 
 
 # ── E 级:多体系一致性 ────────────────────────────────────────────────────────
@@ -1071,7 +1071,7 @@ def check_consistency(structures, axis_idx):
             grp[r["dir"]].append("%s:%s" % (r["file"], r["chain"]))
         issues.append(("FAIL", "拓扑朝向不一致",
                        "  ".join("%s -> %s" % (k, ", ".join(v)) for k, v in grp.items()) +
-                       "\n    这些体系要横向比较,朝向必须一致 —— 否则同一个残基面对的是不同叶层的脂质。"))
+                       "\n    横向比较的体系朝向必须一致,否则同一残基面对不同叶层的脂质。"))
     lasts = set(r["last"] for r in rows)
     if len(lasts) > 1:
         issues.append(("WARN", "C 端残基不一致", "出现 %s。若构建时端基处理不同,能量不可比。" % ", ".join(sorted(lasts))))
@@ -1087,8 +1087,8 @@ def check_consistency(structures, axis_idx):
 # ─────────────────────────────────────────────────────────────────────────────
 
 TIER_TITLE = OrderedDict([
-    ("A", "A 级 — MD 永远修不好,建模前必须处理"),
-    ("B", "B 级 — 极小化能修好(会让建库单点能量偏高,属正常)"),
+    ("A", "A 级 — MD 无法修复,建模前必须处理"),
+    ("B", "B 级 — 极小化可修复(建库单点能量偏高属正常现象)"),
     ("C", "C 级 — 文件格式,会导致上传/解析失败"),
     ("D", "D 级 — 膜蛋白拓扑与几何(需人工确认)"),
 ])
@@ -1122,7 +1122,7 @@ def print_report(rep, quiet):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="MD 建模前结构体检(零依赖)")
+    ap = argparse.ArgumentParser(description="MD 建模前结构检查(零依赖)")
     ap.add_argument("files", nargs="+", help="PDB 或 GRO 文件")
     ap.add_argument("--membrane", action="store_true", help="打开 D 级膜蛋白检查")
     ap.add_argument("--normal", default="z", choices=["x", "y", "z"], help="膜法向轴,默认 z")
@@ -1201,16 +1201,16 @@ def main():
     if not structures:
         # "没东西可检"和"检过没问题"必须给不同的结论和退出码,
         # 否则接进流水线时会静默放行。
-        print("  ✗ 没有成功解析出任何蛋白质结构 —— 这不等于检查通过。")
+        print("  ✗ 未能解析出任何蛋白质结构,不代表检查通过。")
         print("=" * 78 + "\n")
         return 2
     if worst["A"] == 0 and worst["C"] == 0:
         print("  结论:未发现阻塞性问题,可以进入建模。")
     else:
         if worst["A"]:
-            print("  ✗ 有 %d 项 A 级问题 —— 跑 MD 修不好,必须先处理。" % worst["A"])
+            print("  ✗ 有 %d 项 A 级问题:MD 无法修复,必须先处理。" % worst["A"])
         if worst["C"]:
-            print("  ✗ 有 %d 项 C 级问题 —— 会导致上传/解析失败。" % worst["C"])
+            print("  ✗ 有 %d 项 C 级问题:会导致上传/解析失败。" % worst["C"])
     print("=" * 78 + "\n")
 
     return (1 if worst["A"] else 0) | (2 if worst["C"] else 0)
